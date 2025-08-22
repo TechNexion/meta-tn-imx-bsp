@@ -1,0 +1,54 @@
+From bea2d23f325fa5a2d6f41f57a1ec3ca660622c64 Mon Sep 17 00:00:00 2001
+From: Dennis Tseng <dennis.tseng@technexion.com>
+Date: Mon, 25 Aug 2025 03:16:35 +0000
+Subject: [PATCH] Delete the set camera framerate to pipline and change to use
+ video output a specific frame amount. Make it more flexible when using
+ high-spec cameras.
+
+Upstream-Status: Pending
+---
+ scripts/machine_learning/dms/dms_demo.py                  | 3 ++-
+ .../machine_learning/selfie_segmenter/selfie_segmenter.py | 8 +++++---
+ 2 files changed, 7 insertions(+), 4 deletions(-)
+
+diff --git a/scripts/machine_learning/dms/dms_demo.py b/scripts/machine_learning/dms/dms_demo.py
+index 26edc87..1c2fc3b 100644
+--- a/scripts/machine_learning/dms/dms_demo.py
++++ b/scripts/machine_learning/dms/dms_demo.py
+@@ -193,8 +193,9 @@ class DMSDemo:
+         cam_pipeline = (
+             "v4l2src device="
+             + video_device
+-            + " ! video/x-raw,framerate=30/1,"
++            + " ! video/x-raw,"
+             + "height=480,width=640,format=YUY2 ! "
++            + "videorate ! video/x-raw,framerate=30/1 ! "
+             + videocrop
+             + "tee name=cam !  queue max-size-buffers=2 leaky=2 ! comp.sink_0  filesrc "
+             + "location="
+diff --git a/scripts/machine_learning/selfie_segmenter/selfie_segmenter.py b/scripts/machine_learning/selfie_segmenter/selfie_segmenter.py
+index 59b3e66..1451b2e 100644
+--- a/scripts/machine_learning/selfie_segmenter/selfie_segmenter.py
++++ b/scripts/machine_learning/selfie_segmenter/selfie_segmenter.py
+@@ -611,7 +611,8 @@ class SelfieSegmenter:
+                 # Define camera source pipeline
+                 "v4l2src device="
+                 + device
+-                + " ! video/x-raw,width=640,height=480,framerate=30/1 ! "
++                + " ! video/x-raw,width=640,height=480! "
++                + "videorate ! video/x-raw,framerate=30/1 ! "
+                 + "aspectratiocrop aspect-ratio="
+                 + self.aspect_ratio
+                 + " ! "
+@@ -686,8 +687,9 @@ class SelfieSegmenter:
+                 # Define camera source pipeline
+                 + "v4l2src device="
+                 + device
+-                + " ! video/x-raw,width=640,height=480,framerate="
+-                + "30/1 ! aspectratiocrop aspect-ratio="
++                + " ! video/x-raw,width=640,height=480 ! "
++                + "videorate ! video/x-raw,framerate=30/1 ! "
++                + "aspectratiocrop aspect-ratio="
+                 + self.aspect_ratio
+                 + " ! "
+                 + self.nxp_converter

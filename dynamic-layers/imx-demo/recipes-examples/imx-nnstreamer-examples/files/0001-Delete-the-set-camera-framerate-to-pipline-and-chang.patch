@@ -1,0 +1,42 @@
+From 25aea2533a6da885f60ace24c7536c63265f4ed8 Mon Sep 17 00:00:00 2001
+From: Dennis Tseng <dennis.tseng@technexion.com>
+Date: Mon, 18 Aug 2025 05:19:05 +0000
+Subject: [PATCH] Delete the set camera framerate to pipline and change to use
+
+ video output a specific frame amount. Make it more flexible when using
+ high-spec cameras.
+
+Upstream-Status: Pending
+---
+ common/cpp/src/gst_source_imx.cpp | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/common/cpp/src/gst_source_imx.cpp b/common/cpp/src/gst_source_imx.cpp
+index c302b7b..631fdab 100644
+--- a/common/cpp/src/gst_source_imx.cpp
++++ b/common/cpp/src/gst_source_imx.cpp
+@@ -106,7 +106,7 @@ void GstCameraImx::addCameraToPipeline(GstPipelineImx &pipeline)
+     cmd += " camera-name=" + device.string() + " ! ";   
+     cmd += "video/x-raw,width=" + std::to_string(width) + ",height=" + std::to_string(height);
+     if (framerate > 0)
+-      cmd += ",framerate=" + std::to_string(framerate) + "/1";
++      cmd += " ! videorate ! video/x-raw,framerate=30/1";
+     cmd += ",format=YUY2 ! ";
+     cmd += "queue ! ";
+   } else {
+@@ -114,7 +114,7 @@ void GstCameraImx::addCameraToPipeline(GstPipelineImx &pipeline)
+     cmd += "v4l2src name=" + gstName + " device=" + device.string();
+     cmd += " num-buffers=-1 ! video/x-raw,width=";
+     cmd += std::to_string(width) + ",height=" + std::to_string(height);
+-    cmd += ",framerate=" + std::to_string(framerate) + "/1 ! ";
++    cmd += " ! videorate ! video/x-raw,framerate=30/1 ! ";
+   }
+   
+   pipeline.addToPipeline(cmd);
+@@ -379,4 +379,4 @@ void GstAppSrcImx::addAppSrcToPipeline(GstPipelineImx &pipeline)
+ 
+   cmd += " ! " + caps + " ! ";
+   pipeline.addToPipeline(cmd);
+-}
+\ No newline at end of file
++}
