@@ -1,3 +1,5 @@
+inherit tn-swu-wic
+
 IMAGE_FSTYPES:append:swu = " ext4.gz"
 
 IMAGE_INSTALL:append:swu-single = " swupdate"
