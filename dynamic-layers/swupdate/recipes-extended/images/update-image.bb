@@ -51,3 +51,4 @@ SWUPDATE_IMAGES ?= "Image-${MACHINE}.bin ${SWU_DEFAULT_KERNEL_DEVICETREE} ${SWU_
 SWUPDATE_IMAGES_FSTYPES[imx-image-core] = ".rootfs.ext4.gz"
 SWUPDATE_IMAGES_FSTYPES[imx-image-multimedia] = ".rootfs.ext4.gz"
 SWUPDATE_IMAGES_FSTYPES[imx-image-full] = ".rootfs.ext4.gz"
+SWUPDATE_IMAGES_FSTYPES[tn-image-vizionedge] = ".rootfs.ext4.gz"
