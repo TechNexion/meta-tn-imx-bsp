@@ -1,0 +1,4 @@
+# Keep the A/B selector in SWUPDATE_ARGS; the camera application uses local IPC.
+# Loaded after the common Suricatta and Mongoose startup configuration.
+SWUPDATE_WEBSERVER_ARGS=""
+SWUPDATE_SURICATTA_ARGS=""
