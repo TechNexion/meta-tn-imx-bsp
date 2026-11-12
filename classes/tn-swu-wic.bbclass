@@ -5,6 +5,32 @@
 
 inherit python3native
 
+# Put the shared mount in the rootfs itself, including the standalone ext4
+# payload used by SWUpdate, rather than only in WIC's filesystem copies.
+ROOTFS_POSTPROCESS_COMMAND:append:swu-double = " tn_swu_shared_data_fstab;"
+
+python tn_swu_shared_data_fstab () {
+    import os
+
+    rootfs = d.getVar('IMAGE_ROOTFS')
+    os.makedirs(os.path.join(rootfs, 'data'), exist_ok=True)
+    os.makedirs(os.path.join(rootfs, 'etc'), exist_ok=True)
+    fstab = os.path.join(rootfs, 'etc', 'fstab')
+    lines = []
+    if os.path.exists(fstab):
+        with open(fstab) as source:
+            lines = source.readlines()
+    # Replace an existing /data entry so rerunning the hook is idempotent.
+    lines = [line for line in lines if line.lstrip().startswith('#')
+             or len(line.split()) < 2 or line.split()[1] != '/data']
+    with open(fstab, 'w') as target:
+        for line in lines:
+            target.write(line if line.endswith('\n') else line + '\n')
+        # Let a failed data mount reach the trial-health service rather than
+        # trapping the system in emergency mode before it can retry/roll back.
+        target.write('LABEL=data /data ext4 defaults,nofail,x-systemd.device-timeout=15s,x-systemd.mount-timeout=15s 0 2\n')
+}
+
 # IMAGE_CMD runs before image.bbclass's bmap/compression conversions. A
 # do_image_wic postfunc would be too late: the bmap would already exist.
 IMAGE_CMD:wic:append () {

@@ -1,0 +1,29 @@
+# short-description: Create a GPT A/B image with two 8 GiB rootfs and shared 1 GiB data
+# long-description:
+# Create an image that can be written onto a SD card using dd for use
+# with i.MX SoC family
+# It uses u-boot + other binaries gathered together on imx-boot file
+#
+# The disk layout used is:
+#  - ---------- -------------- -------------- -------------- -------------- ----------
+# | | imx-boot |    boot_a    |    boot_b    |   rootfs_a   |   rootfs_b   |   data   |
+#  - ---------- -------------- -------------- -------------- -------------- ----------
+# 0 |        8MiB          128MiB          248MiB        8440MiB        16632MiB  17656MiB
+#   ${IMX_BOOT_SEEK} 32 or 33kiB, see reference manual
+#
+# GPT entries: p1=boot_a, p2=boot_b, p3=root_a, p4=root_b, p5=data.
+# Standard GPT metadata occupies the first 34 sectors (17 KiB with
+# 512-byte sectors), before imx-boot at 32/33 KiB. The backup GPT follows
+# the last partition. Offsets assume imx-boot fits before 8 MiB.
+# /data is shared by both slots and excluded from A/B SWUpdate payloads.
+# tn-swu-wic adds its LABEL-based fstab entry to the rootfs update image.
+# A complete WIC reflash overwrites data; only slot updates preserve it.
+#
+part u-boot --source rawcopy --sourceparams="file=imx-boot.tagged" --ondisk mmcblk --no-table --align ${IMX_BOOT_SEEK}
+part /boot_a --source bootimg-partition --ondisk mmcblk --fstype=vfat --label boot_a --active --align 8192 --fixed-size 120
+part /boot_b --source bootimg-partition --ondisk mmcblk --fstype=vfat --label boot_b --align 8192 --fixed-size 120
+part / --source rootfs --ondisk mmcblk --fstype=ext4 --label root_a --align 8192 --fixed-size 8192
+part / --source rootfs --ondisk mmcblk --fstype=ext4 --label root_b --no-fstab --align 8192 --fixed-size 8192
+part /data --ondisk mmcblk --fstype=ext4 --label data --no-fstab --align 8192 --fixed-size 1024
+
+bootloader --ptable gpt

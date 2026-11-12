@@ -26,6 +26,7 @@ OVERRIDES:append = "${@':rescue:bootscr' if (d.getVar('INITRAMFS_IMAGE', True) =
 OVERRIDES:append = "${@bb.utils.contains_any('DISTRO', 'imx-desktop-xwayland imx-desktop-x11', ':ubuntu', '', d)}"
 OVERRIDES:append = "${@':tn-vizionsdk' if bb.utils.contains('BBLAYERS', '%s/sources/meta-tn-vizionsdk' % d.getVar('BSPDIR'), True, False, d) and d.getVar('IMAGE_BASENAME') != 'imx-image-core' else ''}"
 OVERRIDES:append = "${@bb.utils.contains('DISTRO_FEATURES', 'swu-single', ':swu:swu-single', '', d)}"
+OVERRIDES:append = "${@bb.utils.contains('DISTRO_FEATURES', 'swu-double', ':swu:swu-double', '', d)}"
 
 #
 # Release Info

@@ -1,0 +1,12 @@
+[Unit]
+Description=Resolve U-Boot MMC environment device from the mounted A/B rootfs
+After=local-fs.target
+Before=tn-swu-health.service swupdate.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh /usr/sbin/tn-u-boot-fw-env.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,20 @@
+[Unit]
+Description=Confirm SWUpdate A/B trial after health checks
+Requires=tn-u-boot-fw-env.service
+Wants=data.mount
+After=local-fs.target data.mount tn-u-boot-fw-env.service
+Before=swupdate.service
+OnFailure=tn-swu-health-reboot.service
+
+[Service]
+Type=oneshot
+ExecStart=@SBINDIR@/tn-swu-health
+TimeoutStartSec=240
+RemainAfterExit=yes
+RuntimeDirectory=tn-swu-health
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

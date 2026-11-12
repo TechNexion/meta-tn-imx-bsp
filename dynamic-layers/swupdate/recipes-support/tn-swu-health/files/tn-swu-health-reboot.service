@@ -1,0 +1,8 @@
+[Unit]
+Description=Retry an unconfirmed SWUpdate trial after a failed health check
+After=tn-swu-health.service
+
+[Service]
+Type=oneshot
+ExecStart=@SBINDIR@/tn-swu-health --reboot-on-failure
+TimeoutStartSec=30
