@@ -1,0 +1,9 @@
+{
+    "timeout_seconds": 180,
+    "interval_seconds": 5,
+    "stable_seconds": 30,
+    "command_timeout_seconds": 10,
+    "required_services": [],
+    "checks": [],
+    "reboot_on_failure": true
+}
