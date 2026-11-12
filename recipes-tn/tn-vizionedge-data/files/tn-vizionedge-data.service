@@ -1,0 +1,11 @@
+[Unit]
+Description=Prepare VIZIONEDGE directories on the mounted data partition
+DefaultDependencies=no
+Requires=data.mount
+After=data.mount
+Before=opt-vizionedge.mount var-lib-vizionedge.mount
+
+[Service]
+Type=oneshot
+ExecStart=@BINDIR@/mkdir -p /data/vizionedge/opt /data/vizionedge/lib
+RemainAfterExit=yes
