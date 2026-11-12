@@ -1,0 +1,208 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: MIT
+"""Confirm an A/B trial only after storage and application checks succeed."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+CONFIG = Path('/etc/swupdate/health-check.json')
+RUNTIME = Path('/run/tn-swu-health')
+STATE_KEYS = ('upgrade_available', 'bootslot', 'bootcount', 'bootlimit', 'ustate')
+
+
+class HealthError(Exception):
+    pass
+
+
+def log(message):
+    print('tn-swu-health: ' + message, flush=True)
+
+
+def run(argv, timeout=5):
+    try:
+        result = subprocess.run(argv, capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise HealthError(f'{argv[0]} could not complete: {error}') from error
+    if result.returncode:
+        # Do not log fw_printenv output: it may contain unrelated credentials.
+        raise HealthError(f'{argv[0]} returned {result.returncode}')
+    return result.stdout.strip()
+
+
+def read_state():
+    values = dict(line.split('=', 1) for line in run(['fw_printenv']).splitlines()
+                  if '=' in line)
+    return {key: values.get(key, '') for key in STATE_KEYS}
+
+
+def load_config():
+    with CONFIG.open() as source:
+        config = json.load(source)
+    bounds = {'timeout_seconds': (1, 180), 'interval_seconds': (1, 10),
+              'stable_seconds': (1, 120), 'command_timeout_seconds': (1, 15)}
+    for key, (low, high) in bounds.items():
+        value = config.get(key)
+        if type(value) is not int or not low <= value <= high:
+            raise HealthError(f'{key} must be an integer between {low} and {high}')
+    if config['stable_seconds'] >= config['timeout_seconds']:
+        raise HealthError('stable_seconds must be less than timeout_seconds')
+    services = config.get('required_services')
+    if not isinstance(services, list) or any(
+            not isinstance(unit, str) or not unit.endswith('.service')
+            or unit.startswith('-') or any(char.isspace() for char in unit)
+            or unit in ('swupdate.service', 'tn-swu-health.service') for unit in services):
+        raise HealthError('required_services must list application service names')
+    checks = config.get('checks')
+    if not isinstance(checks, list) or any(
+            not isinstance(argv, list) or not argv
+            or any(not isinstance(arg, str) or '\0' in arg for arg in argv)
+            or not argv[0].startswith('/') for argv in checks):
+        raise HealthError('checks must contain argv lists with absolute executable paths')
+    if type(config.get('reboot_on_failure')) is not bool:
+        raise HealthError('reboot_on_failure must be true or false')
+    return config
+
+
+def partition(path):
+    device = os.stat(path).st_dev
+    sysfs = Path(f'/sys/dev/block/{os.major(device)}:{os.minor(device)}').resolve(strict=True)
+    number = int((sysfs / 'partition').read_text().strip())
+    return sysfs.parent, number
+
+
+def trial_disk(state):
+    if state['bootslot'] not in ('a', 'b'):
+        raise HealthError('U-Boot does not name an A/B slot')
+    try:
+        count, limit = int(state['bootcount']), int(state['bootlimit'])
+    except ValueError as error:
+        raise HealthError('U-Boot trial counter/limit is missing') from error
+    if not 0 < count <= limit:
+        raise HealthError('No valid counted trial boot; refusing to confirm or reboot')
+    disk, number = partition('/')
+    if number != {'a': 3, 'b': 4}[state['bootslot']]:
+        raise HealthError('Running rootfs does not match bootslot; refusing to confirm or reboot')
+    return disk
+
+
+def check_storage(disk):
+    if not os.path.ismount('/data'):
+        raise HealthError('/data is not a separate mount')
+    data_disk, number = partition('/data')
+    if data_disk != disk or number != 5:
+        raise HealthError('/data is not p5 of the running rootfs disk')
+    # fsync tests actual writes, not just mount options or root access checks.
+    probe = Path('/data') / ('.swu-health-' + os.urandom(8).hex())
+    created = False
+    try:
+        with probe.open('xb') as target:
+            created = True
+            target.write(b'SWUpdate health check\n')
+            target.flush()
+            os.fsync(target.fileno())
+    finally:
+        if created:
+            probe.unlink()
+
+
+def confirm(state):
+    if read_state() != state:
+        raise HealthError('Update state changed during health check; not confirming')
+    batch = RUNTIME / 'confirm.env'
+    # libubootenv's fw_setenv -s requires name=value; space-separated lines
+    # are silently ignored even when the command returns success.
+    batch.write_text('upgrade_available=0\nbootcount=0\nustate=2\n')
+    try:
+        # One environment transaction, not three independent flash writes.
+        run(['fw_setenv', '-s', str(batch)])
+    finally:
+        batch.unlink(missing_ok=True)
+    expected = dict(state, upgrade_available='0', bootcount='0', ustate='2')
+    if read_state() != expected:
+        raise HealthError('Environment confirmation readback failed')
+    (RUNTIME / 'trial.json').unlink(missing_ok=True)
+    log('Trial confirmed; rollback counter cleared and ustate=2 ready for reporting')
+
+
+def check_health():
+    RUNTIME.mkdir(mode=0o700, parents=True, exist_ok=True)
+    (RUNTIME / 'trial.json').unlink(missing_ok=True)
+    state = read_state()
+    if state['upgrade_available'] in ('', '0'):
+        log('No pending trial; leaving environment unchanged')
+        return
+    if state['upgrade_available'] != '1':
+        raise HealthError('Invalid upgrade_available value')
+    if state['ustate'] != '1':
+        raise HealthError('Trial is not in the SWUpdate installed state')
+    config = load_config()
+    disk = trial_disk(state)
+    if config['reboot_on_failure']:
+        (RUNTIME / 'trial.json').write_text(json.dumps(state))
+    deadline = time.monotonic() + config['timeout_seconds']
+    healthy_since = None
+    last_error = None
+    while time.monotonic() < deadline:
+        ready = False
+        try:
+            check_storage(disk)
+            commands = [['systemctl', 'is-active', '--quiet', unit]
+                        for unit in config['required_services']] + config['checks']
+            for command in commands:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise HealthError('Health check deadline exceeded')
+                run(command, timeout=min(config['command_timeout_seconds'], remaining))
+            now = time.monotonic()
+            if now >= deadline:
+                break
+            if healthy_since is None:
+                healthy_since = now
+            if now - healthy_since >= config['stable_seconds']:
+                ready = True
+        except (HealthError, OSError) as error:
+            healthy_since = None
+            message = str(error)
+            if message != last_error:
+                log('Not healthy yet: ' + message)
+                last_error = message
+        if ready:
+            confirm(state)
+            return
+        time.sleep(min(config['interval_seconds'], max(0, deadline - time.monotonic())))
+    raise HealthError('Health check timed out; trial flags retained')
+
+
+def reboot_failed_trial():
+    marker = RUNTIME / 'trial.json'
+    if not marker.exists():
+        log('No verified trial to reboot')
+        return
+    state = json.loads(marker.read_text())
+    if read_state() != state:
+        log('Trial state changed; refusing automatic reboot')
+        return
+    trial_disk(state)
+    log('Health check failed; rebooting with trial flags unchanged')
+    run(['systemctl', '--no-block', 'reboot'])
+
+
+def main():
+    try:
+        if sys.argv[1:] == ['--reboot-on-failure']:
+            reboot_failed_trial()
+        elif not sys.argv[1:]:
+            check_health()
+        else:
+            raise HealthError('Unknown argument')
+    except (HealthError, OSError, ValueError) as error:
+        log(str(error))
+        return 1
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

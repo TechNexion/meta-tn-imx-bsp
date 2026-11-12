@@ -20,3 +20,11 @@ FILES:${PN} = "${sbindir}/tn-u-boot-fw-env.sh"
 
 SYSTEMD_SERVICE:${PN} = "tn-u-boot-fw-env.service"
 RDEPENDS:${PN} += "bash util-linux e2fsprogs"
+
+SRC_URI:append:swu-double = " file://tn-u-boot-fw-env-ab.sh file://tn-u-boot-fw-env-ab.service"
+
+do_install:append:swu-double () {
+    install -m 0755 ${UNPACKDIR}/tn-u-boot-fw-env-ab.sh ${D}${sbindir}/tn-u-boot-fw-env.sh
+    install -m 0644 ${UNPACKDIR}/tn-u-boot-fw-env-ab.service \
+        ${D}${systemd_unitdir}/system/tn-u-boot-fw-env.service
+}

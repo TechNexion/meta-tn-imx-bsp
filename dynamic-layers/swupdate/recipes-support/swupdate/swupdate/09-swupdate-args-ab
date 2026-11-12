@@ -1,0 +1,26 @@
+# Confirmation is owned by tn-swu-health.service, never by daemon startup.
+# The service dependency prevents an update while trial health is being checked.
+# Select the inactive slot from the mounted rootfs, not the next boot target.
+root_id=$(findmnt -rn -o MAJ:MIN --mountpoint /) || exit 1
+root_block=$(readlink -f "/sys/dev/block/$root_id") || exit 1
+root_partition=$(cat "$root_block/partition") || exit 1
+root_disk=$(basename "$(dirname "$root_block")")
+case "$root_disk" in
+    mmcblk[0-9]*) ;;
+    *) echo "Unsupported A/B root disk: $root_disk" >&2; exit 1 ;;
+esac
+bootslot=$(fw_printenv -n bootslot) || exit 1
+case "$root_partition:$bootslot" in
+    3:a) target_copy=copy2 ;;
+    4:b) target_copy=copy1 ;;
+    *) echo "A/B root partition and bootslot do not match; refusing update startup" >&2; exit 1 ;;
+esac
+SWUPDATE_ARGS="$SWUPDATE_ARGS -e stable,$target_copy"
+
+state=$(fw_printenv -n ustate 2>/dev/null) || state=0
+case "$state" in
+    2|3) SWUPDATE_SURICATTA_ARGS="-c $state" ;;
+    # The launcher requires a nonempty value to pass -u. Whitespace starts
+    # polling with configuration defaults, without reporting a trial result.
+    *) SWUPDATE_SURICATTA_ARGS=" " ;;
+esac
