@@ -14,6 +14,10 @@ SRC_URI += " \
 
 inherit systemd allarch
 
+S = "${UNPACKDIR}"
+
+SRC_URI:append:swu-double = " file://tn-growpart-helper_ab.service"
+
 USE_WL = "${@bb.utils.contains("DISTRO_FEATURES", "wayland", "yes", "no", d)}"
 USE_X11 = "${@bb.utils.contains("DISTRO_FEATURES", "x11", "yes", "no", d)}"
 USE_GNOME = "${@bb.utils.contains("DISTRO", "imx-desktop-xwayland", "yes", "no", d)}"
@@ -38,6 +42,12 @@ do_install () {
     install -m 0755 ${UNPACKDIR}/tn-growpart-helper ${D}${sbindir}
 }
 
+do_install:append:swu-double () {
+    install -d ${D}${systemd_unitdir}/system
+    install -m 0644 ${UNPACKDIR}/tn-growpart-helper_ab.service \
+        ${D}${systemd_unitdir}/system/tn-growpart-helper.service
+}
+
 FILES:${PN} = "${datadir}/technexion/tn-standby.jpg \
     ${sbindir}/tn-growpart-helper \
     ${systemd_unitdir}/system/tn-growpart-helper.service \
@@ -45,5 +55,5 @@ FILES:${PN} = "${datadir}/technexion/tn-standby.jpg \
 
 
 SYSTEMD_SERVICE:${PN} = "tn-growpart-helper.service"
-RDEPENDS:${PN} = "bash util-linux e2fsprogs cloud-utils-growpart"
+RDEPENDS:${PN} = "bash util-linux e2fsprogs e2fsprogs-resize2fs cloud-utils-growpart"
 RDEPENDS:${PN}:ubuntu = "bash e2fsprogs cloud-utils-growpart"

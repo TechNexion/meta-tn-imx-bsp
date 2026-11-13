@@ -1,0 +1,15 @@
+[Unit]
+Description=Resize shared A/B data filesystem to fit available disk space
+RequiresMountsFor=/data
+After=systemd-remount-fs.service
+Before=tn-swu-health.service swupdate.service
+
+[Service]
+Type=oneshot
+StandardOutput=journal+console
+ExecStart=/usr/sbin/tn-growpart-helper /data
+ExecStartPost=/bin/systemctl disable tn-growpart-helper.service
+TimeoutStartSec=10min
+
+[Install]
+WantedBy=multi-user.target
