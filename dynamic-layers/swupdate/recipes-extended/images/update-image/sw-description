@@ -11,13 +11,7 @@ software =
 				device = "/dev/@@SWU_TARGET_BLOCK_DEVICE@@p1";
 				sha256 = "$swupdate_get_sha256(Image-@@MACHINE@@.bin)";
 			},
-			{
-				filename = "@@SWU_DEFAULT_KERNEL_DEVICETREE@@";
-				path = "/@@SWU_DEFAULT_KERNEL_DEVICETREE@@";
-				filesystem = "vfat";
-				device = "/dev/@@SWU_TARGET_BLOCK_DEVICE@@p1";
-				sha256 = "$swupdate_get_sha256(@@SWU_DEFAULT_KERNEL_DEVICETREE@@)";
-			},
+			@@SWU_DTB_FILES_P1@@
 		);
 		images: (
 			{
