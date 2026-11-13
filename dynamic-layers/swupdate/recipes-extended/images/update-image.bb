@@ -20,16 +20,51 @@ SWUPDATE_SRC_URI_EXCLUDE:append:swu-double = " sw-ab-description"
 SWU_AB_BOOTSLOT_A ?= "a"
 SWU_AB_BOOTSLOT_B ?= "b"
 
-python do_unpack:append:swu-double () {
+# Space-separated deployed DTB filenames; existing single-DTB machines keep
+# using their default. The rescue WIC still needs one default DTB.
+SWU_KERNEL_DEVICETREES ?= "${SWU_DEFAULT_KERNEL_DEVICETREE}"
+
+def swu_dtb_files(d, partition):
+    import re
+
+    dtbs = (d.getVar('SWU_KERNEL_DEVICETREES') or '').split()
+    if not dtbs:
+        bb.fatal('SWU_KERNEL_DEVICETREES must contain at least one DTB')
+    entries = []
+    for dtb in dict.fromkeys(dtbs):
+        if not re.fullmatch(r'[A-Za-z0-9_+.-]+\.dtb', dtb):
+            bb.fatal('SWU_KERNEL_DEVICETREES requires deployed DTB basenames: %s' % dtb)
+        entries.append('\n'.join([
+            '{',
+            '    filename = "%s";' % dtb,
+            '    path = "/%s";' % dtb,
+            '    filesystem = "vfat";',
+            '    device = "/dev/@@SWU_TARGET_BLOCK_DEVICE@@p%s";' % partition,
+            '    sha256 = "$swupdate_get_sha256(%s)";' % dtb,
+            '},',
+        ]))
+    return '\n'.join(entries)
+
+python do_unpack:append () {
     import os
-    import shutil
-    shutil.copyfile(os.path.join(d.getVar('UNPACKDIR'), 'sw-ab-description'),
-                    os.path.join(d.getVar('S'), 'sw-description'))
+
+    overrides = (d.getVar('OVERRIDES') or '').split(':')
+    template = 'sw-ab-description' if 'swu-double' in overrides else 'sw-description'
+    with open(os.path.join(d.getVar('UNPACKDIR'), template)) as source:
+        description = source.read()
+    for partition in (1, 2):
+        marker = '@@SWU_DTB_FILES_P%d@@' % partition
+        if marker in description:
+            description = description.replace(marker, swu_dtb_files(d, partition))
+    os.makedirs(d.getVar('S'), exist_ok=True)
+    with open(os.path.join(d.getVar('S'), 'sw-description'), 'w') as target:
+        target.write(description)
 }
+do_unpack[vardeps] += "SWU_KERNEL_DEVICETREES"
 
 # The class scans the single-slot template for dependencies. Include the
 # variables used by the A/B template as well so changes rebuild the SWU.
-do_swuimage[vardeps] += "SWU_AB_BOOTSLOT_A SWU_AB_BOOTSLOT_B"
+do_swuimage[vardeps] += "SWU_AB_BOOTSLOT_A SWU_AB_BOOTSLOT_B SWU_KERNEL_DEVICETREES SWU_TARGET_BLOCK_DEVICE"
 
 python () {
     overrides = (d.getVar('OVERRIDES') or '').split(':')
@@ -46,7 +81,7 @@ SWUPDATE_PASSWORD_FILE ?= "${THISDIR}/update-image/passphrase"
 IMAGE_DEPENDS ?= ""
 
 # images and files that will be included in the .swu image
-SWUPDATE_IMAGES ?= "Image-${MACHINE}.bin ${SWU_DEFAULT_KERNEL_DEVICETREE} ${SWU_TARGET_IMAGE}"
+SWUPDATE_IMAGES ?= "Image-${MACHINE}.bin ${SWU_KERNEL_DEVICETREES} ${SWU_TARGET_IMAGE}"
 
 SWUPDATE_IMAGES_FSTYPES[imx-image-core] = ".rootfs.ext4.gz"
 SWUPDATE_IMAGES_FSTYPES[imx-image-multimedia] = ".rootfs.ext4.gz"
