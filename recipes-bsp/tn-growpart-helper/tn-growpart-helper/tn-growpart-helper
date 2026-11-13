@@ -11,20 +11,41 @@
 # published by the Free Software Foundation.
 #################################################################################
 
-# find root device
-ROOT_DEVICE=$(findmnt / -o source -n)
-# prune root device (for example UUID)
-ROOT_DEVICE=$(realpath "${ROOT_DEVICE}")
-# get the partition number and type
-ROOT_PART_NAME=$(echo "$ROOT_DEVICE" | cut -d "/" -f 3)
-DEVICE_NAME=$(echo /sys/block/*/"${ROOT_PART_NAME}" | cut -d "/" -f 4)
-MMC_DEV="/dev/${DEVICE_NAME}"
-PART_ENTRY_NUMBER=$(cat "/sys/block/${DEVICE_NAME}/${ROOT_PART_NAME}/partition")
+# Default to rootfs; pass /data explicitly to expand the shared data partition.
+MOUNT_POINT=${1:-/}
+if [ "$#" -gt 1 ] || [[ "$MOUNT_POINT" != / && "$MOUNT_POINT" != /data ]]; then
+  echo "Usage: $0 [ / | /data ]" >&2
+  exit 1
+fi
+read -r DEVICE_ID FS_TYPE MOUNT_OPTIONS < <(findmnt -rn --first-only --mountpoint "$MOUNT_POINT" -o MAJ:MIN,FSTYPE,OPTIONS)
+if [[ ! "$DEVICE_ID" =~ ^[0-9]+:[0-9]+$ || "$FS_TYPE" != ext4 || ",$MOUNT_OPTIONS," != *,rw,* ]]; then
+  echo "$MOUNT_POINT must be a mounted, writable ext4 filesystem" >&2
+  exit 1
+fi
+# Resolve PARTUUID and /dev/root boots through the kernel device number.
+SYS_PART=$(readlink -f "/sys/dev/block/$DEVICE_ID")
+PART_ENTRY_NUMBER=$(cat "$SYS_PART/partition") || exit 1
+ROOT_PART_NAME=$(basename "$SYS_PART")
+DEVICE_NAME=$(basename "$(dirname "$SYS_PART")")
+ROOT_DEVICE="/dev/$ROOT_PART_NAME"
+MMC_DEV="/dev/$DEVICE_NAME"
+[[ -b "$ROOT_DEVICE" && -b "$MMC_DEV" ]] || exit 1
+# Preserve fixed A/B rootfs partitions: only the final partition may grow.
+PART_START=$(cat "$SYS_PART/start") || exit 1
+for PART in "$(dirname "$SYS_PART")"/*/partition; do
+  [ -f "$PART" ] || continue
+  PEER_START=$(cat "${PART%/partition}/start") || exit 1
+  if [ "$PEER_START" -gt "$PART_START" ]; then
+    echo "$ROOT_DEVICE is not the last partition; refusing to resize" >&2
+    exit 1
+  fi
+done
 NOTIFICATION="/usr/share/technexion/tn-standby.jpg"
 WESTON_INI="/etc/xdg/weston/weston.ini"
 XORG_CONF="/etc/X11/xorg.conf"
 GNOME_CONF="/etc/gdm3/custom.conf"
 
+if [ "$MOUNT_POINT" = / ]; then
 if [ -f ${NOTIFICATION} ] && [ -f ${WESTON_INI} ]; then
 #Under wayland environment
   if [ -z "$XDG_RUNTIME_DIR" ]; then
@@ -58,24 +79,27 @@ elif [ -f ${NOTIFICATION} ] && [ -f ${GNOME_CONF} ]; then
   eog -f ${NOTIFICATION} &
 fi
 
+fi
+
 echo -e '\033[36m\n***********************************'
-echo 'Resizing storage at first boot.....'
+echo "Resizing $MOUNT_POINT ($ROOT_DEVICE)....."
 echo -e '***********************************\033[0m'
 
-growpart "${MMC_DEV}" "${PART_ENTRY_NUMBER}"
-if [ $? -eq 0 ]; then
-  resize2fs "${ROOT_DEVICE}"
-  mount -o remount,ro /
-  sleep 1
-  fsck -y "${ROOT_DEVICE}"
+GROW_OUTPUT=$(growpart "${MMC_DEV}" "${PART_ENTRY_NUMBER}" 2>&1)
+GROW_STATUS=$?
+printf '%s\n' "$GROW_OUTPUT"
+if [ "$GROW_STATUS" -eq 0 ] || { [ "$GROW_STATUS" -eq 1 ] && [[ "$GROW_OUTPUT" == *NOCHANGE:* ]]; }; then
+  # Retry filesystem growth even when an earlier run already grew the partition.
+  partx --update --nr "$PART_ENTRY_NUMBER" "$MMC_DEV" || exit 1
+  resize2fs "${ROOT_DEVICE}" || exit 1
   sync
-  mount -o remount,rw /
   echo -e '\033[36m\n***********************************'
-  echo 'Resizing task completes. Please reboot.....'
+  echo 'Resizing task completes.'
   echo -e '***********************************\033[0m'
   sleep 5
 else
   echo -e '\033[36m\n***********************************'
   echo 'Resizing task does not complete.'
   echo -e '***********************************\033[0m'
+  exit 1
 fi
