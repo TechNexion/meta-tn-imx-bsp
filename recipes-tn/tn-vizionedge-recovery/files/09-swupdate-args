@@ -1,0 +1,37 @@
+# Sourced by swupdate.sh. Never infer a physical disk from the RAM rootfs.
+recovery_fail() { echo "Recovery: $*" >&2; exit 1; }
+recovery_uuid=""
+for arg in $(cat /proc/cmdline); do
+    case "$arg" in tn_recovery_uuid=*) recovery_uuid=${arg#*=} ;; esac
+done
+[ -n "$recovery_uuid" ] || recovery_fail "missing U-Boot recovery disk identity"
+# Require exactly one partition with the UUID handed over by U-Boot.
+recovery_boot=$(blkid -t "PARTUUID=$recovery_uuid" -o device) || recovery_fail "boot partition not found"
+case "$recovery_boot" in /dev/mmcblk*p1) ;; *) recovery_fail "ambiguous or non-MMC boot partition" ;; esac
+[ -b "$recovery_boot" ] || recovery_fail "invalid boot device"
+recovery_disk=${recovery_boot%p1}
+# The signed SWU contains fixed device paths; do not silently select another disk.
+[ "$recovery_disk" = "/dev/@TARGET_DISK@" ] || recovery_fail "disk differs from SWU target"
+# Validate partition devices without requiring intact FAT/ext4 superblocks:
+# damaged A/B filesystems are precisely what this environment must repair.
+for number in 1 2 3 4 5; do
+    [ "$(cat "/sys/class/block/${recovery_disk##*/}p${number}/partition")" = "$number" ] || recovery_fail "unexpected partition layout"
+done
+[ "$(cat "/sys/class/block/${recovery_disk##*/}p1/start")" = "327680" ] || recovery_fail "disk has no independent recovery area"
+# Refuse to overwrite a mounted target (including mounts via UUID/device aliases).
+for number in 1 3; do
+    dev_id=$(cat "/sys/class/block/${recovery_disk##*/}p${number}/dev") || exit 1
+    if awk -v id="$dev_id" '$3 == id { found=1 } END { exit !found }' /proc/self/mountinfo; then
+        recovery_fail "slot A is mounted"
+    fi
+done
+# Keep configured offsets/hardware partitions; only validate the disk here.
+awk -v disk="$recovery_disk" '
+    /^[[:space:]]*#/ || NF == 0 { next }
+    { if (($1 != disk && $1 != disk "boot0" && $1 != disk "boot1") || NF < 3) bad=1; entries++ }
+    END { exit bad || !entries }
+' /etc/fw_env.config || recovery_fail "environment config uses another disk"
+fw_printenv -n bootslot >/dev/null || recovery_fail "cannot read U-Boot environment"
+# Recovery repairs A explicitly. It never pretends the RAM rootfs is an A/B slot.
+SWUPDATE_ARGS="$SWUPDATE_ARGS -e stable,copy1"
+SWUPDATE_SURICATTA_ARGS=""
