@@ -85,5 +85,14 @@ python tn_vizionedge_bind_mounts () {
 IMAGE_FSTYPES:append:swu = " ext4.gz"
 IMAGE_INSTALL:append:swu = " swupdate"
 WKS_FILE:swu = "tn-swu-double-imx-boot-bootpart.wks.in"
+WKS_FILE:swu-double:mesos-imx95 = "tn-swu-double-recovery-mesos.wks.in"
+WKS_FILE_DEPENDS:append:swu-double:mesos-imx95 = " swupdate-image"
+do_image_wic[depends] += "${@'swupdate-image:do_image_complete' if d.getVar('MACHINE') == 'mesos-imx95' and 'swu-double' in (d.getVar('OVERRIDES') or '').split(':') else ''}"
 
 export IMAGE_BASENAME = "tn-image-vizionedge"
+
+python () {
+    if d.getVar('MACHINE') == 'mesos-imx95' and 'swu-double' in (d.getVar('OVERRIDES') or '').split(':'):
+        if d.getVar('SWU_TARGET_IMAGE') != 'tn-image-vizionedge':
+            raise bb.parse.SkipRecipe('Set SWU_TARGET_IMAGE = "tn-image-vizionedge" for the matching swupdate-image recovery configuration')
+}
