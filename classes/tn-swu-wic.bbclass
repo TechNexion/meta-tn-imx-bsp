@@ -34,9 +34,10 @@ python tn_swu_shared_data_fstab () {
 # IMAGE_CMD runs before image.bbclass's bmap/compression conversions. A
 # do_image_wic postfunc would be too late: the bmap would already exist.
 IMAGE_CMD:wic:append () {
-    if [ "$(basename "${WKS_FULL_PATH}")" = "tn-swu-single-imx-boot-bootpart.wks" ]; then
-        tn_swu_wic_materialize_raw
-    fi
+    case "$(basename "${WKS_FULL_PATH}")" in
+        tn-swu-single-imx-boot-bootpart.wks|tn-swu-double-recovery-mesos.wks)
+            tn_swu_wic_materialize_raw ;;
+    esac
 }
 
 tn_swu_wic_materialize_raw () {
@@ -54,7 +55,21 @@ with open(sys.argv[1], 'r+b', buffering=0) as image:
         entry = mbr[offset:offset + 16]
         if entry[4]:
             if entry[4] == 0xee:
-                raise SystemExit('SWU WIC: expected an msdos partition table')
+                # GPT recovery layout: get occupied partition starts from the GPT.
+                image.seek(512)
+                header = image.read(92)
+                if len(header) != 92 or header[:8] != b'EFI PART':
+                    raise SystemExit('SWU WIC: invalid GPT header')
+                entries_lba, count, size = struct.unpack_from('<QII', header, 72)
+                if not 0 < count <= 4096 or not 128 <= size <= 4096:
+                    raise SystemExit('SWU WIC: invalid GPT entry dimensions')
+                image.seek(entries_lba * 512)
+                entries = image.read(count * size)
+                if len(entries) != count * size:
+                    raise SystemExit('SWU WIC: truncated GPT entries')
+                starts = [struct.unpack_from('<Q', entries, i * size + 32)[0] * 512
+                          for i in range(count) if any(entries[i * size:i * size + 16])]
+                break
             starts.append(struct.unpack_from('<I', entry, 8)[0] * 512)
     if not starts or not 0 < min(starts) < os.fstat(image.fileno()).st_size:
         raise SystemExit('SWU WIC: invalid first partition offset')

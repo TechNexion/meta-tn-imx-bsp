@@ -1,0 +1,12 @@
+[Unit]
+Description=SWUpdate Web recovery (repair slot A)
+Wants=systemd-networkd.service
+After=systemd-udev-settle.service
+
+[Service]
+Type=exec
+ExecStart=@LIBDIR@/swupdate/swupdate.sh
+KillMode=mixed
+
+[Install]
+WantedBy=multi-user.target
