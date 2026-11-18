@@ -1,0 +1,27 @@
+# short-description: MESOS A/B with independent raw Web recovery
+# The disk layout used is:
+#  - ---------- ---------- ------------ ------------ ------------ ------------ ----------
+# | | imx-boot | recovery |   boot_a   |   boot_b   |  rootfs_a  |  rootfs_b  |   data   |
+#  - ---------- ---------- ------------ ------------ ------------ ------------ ----------
+# 0 |        8MiB       160MiB       280MiB       400MiB      8592MiB     16784MiB  17808MiB
+#   ${IMX_BOOT_SEEK} 32 or 33kiB, see reference manual
+#
+# Recovery raw area: kernel + V1300 DTB + V1600 DTB + ramdisk (no GPT entries).
+# GPT: p1 boot_a, p2 boot_b, p3 root_a, p4 root_b, p5 data.
+# Raw: kernel 8..50 MiB, V1300 DTB 50..52, V1600 DTB 52..54,
+# recovery ramdisk 54..160. These offsets match the MESOS U-Boot environment.
+# No SWU archive partition. Recovery and ordinary OTA preserve /data.
+# Fixed raw sizes reject oversized artifacts instead of shifting boot offsets.
+#
+part u-boot --source rawcopy --sourceparams="file=imx-boot.tagged" --ondisk mmcblk --no-table --align ${IMX_BOOT_SEEK}
+part rc-kernel --source rawcopy --sourceparams="file=Image" --ondisk mmcblk --no-table --align 8192 --fixed-size 42
+part rc-dtb-v1300 --source rawcopy --sourceparams="file=imx95-mesos-v1300.dtb" --ondisk mmcblk --no-table --align 51200 --fixed-size 2
+part rc-dtb-v1600 --source rawcopy --sourceparams="file=imx95-mesos-v1600.dtb" --ondisk mmcblk --no-table --align 53248 --fixed-size 2
+part rc-ramdisk --source rawcopy --sourceparams="file=swupdate-image-${MACHINE}.rootfs.cpio.gz.u-boot" --ondisk mmcblk --no-table --align 55296 --fixed-size 106
+part /boot_a --source bootimg-partition --ondisk mmcblk --fstype=vfat --label boot_a --active --align 163840 --fixed-size 120
+part /boot_b --source bootimg-partition --ondisk mmcblk --fstype=vfat --label boot_b --align 8192 --fixed-size 120
+part / --source rootfs --ondisk mmcblk --fstype=ext4 --label root_a --align 8192 --fixed-size 8192
+part / --source rootfs --ondisk mmcblk --fstype=ext4 --label root_b --no-fstab --align 8192 --fixed-size 8192
+part /data --ondisk mmcblk --fstype=ext4 --label data --no-fstab --align 8192 --fixed-size 1024
+
+bootloader --ptable gpt

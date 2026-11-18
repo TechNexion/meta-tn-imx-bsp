@@ -1,0 +1,3 @@
+# Independent Web recovery, never hawkBit. Leave A/B selection from 09 intact.
+SWUPDATE_SURICATTA_ARGS=""
+SWUPDATE_WEBSERVER_ARGS="-r /www"
