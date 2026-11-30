@@ -38,9 +38,9 @@ _tn_append_file() {
   local file_path="$1" show=$2 value="$3"
   local baskup_file_path="${file_path}.org"
 
-  test -e "$baskup_file_path"
-  file_exist="$?"
-  [[ "$file_exist" == "0" ]] && return
+  if [[ -e "$baskup_file_path" ]]; then
+    return 0
+  fi
 
   if [ "$show" == "yes" ]; then
     printf "$value\n" | tee -a "$file_path"
