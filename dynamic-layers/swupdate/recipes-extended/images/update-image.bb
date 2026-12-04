@@ -9,6 +9,8 @@ SRC_URI = "\
     file://sw-description \
 "
 
+DEPENDS += "e2fsprogs-native"
+
 SWU_TARGET_IMAGE ?= "imx-image-full"
 SWU_TARGET_BLOCK_DEVICE ?= "mmcblk2"
 
@@ -23,6 +25,31 @@ SWU_AB_BOOTSLOT_B ?= "b"
 # Space-separated deployed DTB filenames; existing single-DTB machines keep
 # using their default. The rescue WIC still needs one default DTB.
 SWU_KERNEL_DEVICETREES ?= "${SWU_DEFAULT_KERNEL_DEVICETREE}"
+
+# Read the version from the same staged payload that SWUpdate hashes and signs.
+def swu_rootfs_version(d, workdir, filename):
+    import gzip
+    import json
+    import os
+    import shlex
+    import shutil
+    import subprocess
+    import tempfile
+
+    with tempfile.NamedTemporaryFile(dir=workdir) as ext4:
+        with gzip.open(os.path.join(workdir, filename), 'rb') as compressed:
+            shutil.copyfileobj(compressed, ext4, 1024 * 1024)
+        ext4.flush()
+        release_path = d.getVar('nonarch_libdir') + '/os-release'
+        release = subprocess.check_output(
+            ['debugfs', '-R', 'cat ' + release_path, ext4.name], text=True)
+    for line in release.splitlines():
+        if line.startswith('BUILD_ID='):
+            values = shlex.split(line[len('BUILD_ID='):])
+            if len(values) == 1 and values[0]:
+                suffix = d.getVar("BSP_VERSION_SUFFIX") or ""
+                return json.dumps(values[0] + suffix, ensure_ascii=False)
+    bb.fatal('%s has no usable BUILD_ID in %s' % (filename, release_path))
 
 def swu_dtb_files(d, partition):
     import re
@@ -64,7 +91,11 @@ do_unpack[vardeps] += "SWU_KERNEL_DEVICETREES"
 
 # The class scans the single-slot template for dependencies. Include the
 # variables used by the A/B template as well so changes rebuild the SWU.
-do_swuimage[vardeps] += "SWU_AB_BOOTSLOT_A SWU_AB_BOOTSLOT_B SWU_KERNEL_DEVICETREES SWU_TARGET_BLOCK_DEVICE"
+do_swuimage[vardeps] += "swu_rootfs_version BSP_VERSION_SUFFIX SWU_AB_BOOTSLOT_A SWU_AB_BOOTSLOT_B SWU_KERNEL_DEVICETREES SWU_TARGET_BLOCK_DEVICE"
+
+# The rootfs may have been built by a separate BitBake invocation.
+SWU_ROOTFS_PAYLOAD = "${DEPLOY_DIR_IMAGE}/${SWU_TARGET_IMAGE}-${MACHINE}.rootfs.ext4.gz"
+do_swuimage[file-checksums] += "${SWU_ROOTFS_PAYLOAD}:${@os.path.exists(d.getVar('SWU_ROOTFS_PAYLOAD'))}"
 
 python () {
     overrides = (d.getVar('OVERRIDES') or '').split(':')
