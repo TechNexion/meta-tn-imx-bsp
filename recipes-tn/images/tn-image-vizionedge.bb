@@ -61,7 +61,7 @@ IMAGE_INSTALL = " \
 IMAGE_INSTALL:remove = "packagegroup-tn-tools packagegroup-tn-wlan ofono wpa-supplicant"
 PACKAGE_EXCLUDE += "ofono wpa-supplicant"
 
-ROOTFS_POSTPROCESS_COMMAND:append = " tn_vizionedge_bind_mounts;"
+ROOTFS_POSTPROCESS_COMMAND:append = " tn_vizionedge_bind_mounts; tn_vizionedge_bsp_release;"
 
 python tn_vizionedge_bind_mounts () {
     import os
@@ -80,6 +80,17 @@ python tn_vizionedge_bind_mounts () {
                 target.write(line if line.endswith('\n') else line + '\n')
         target.write('/data/vizionedge/opt /opt/vizionedge none bind,nofail,x-systemd.requires-mounts-for=/data 0 0\n')
         target.write('/data/vizionedge/lib /var/lib/vizionedge none bind,nofail,x-systemd.requires-mounts-for=/data 0 0\n')
+}
+
+# Optional literal suffix, e.g. BSP_VERSION_SUFFIX = "-dev" in local.conf.
+export BSP_VERSION_SUFFIX ?= ""
+
+tn_vizionedge_bsp_release () {
+    unset BUILD_ID
+    . "${IMAGE_ROOTFS}${nonarch_libdir}/os-release"
+    [ -n "$BUILD_ID" ] || bbfatal "Missing BUILD_ID in rootfs os-release"
+    install -d "${IMAGE_ROOTFS}${sysconfdir}/vizionedge"
+    printf 'MACHINE=%s\nBSP_VERSION=%s%s\n' "${MACHINE}" "$BUILD_ID" "$BSP_VERSION_SUFFIX" > "${IMAGE_ROOTFS}${sysconfdir}/vizionedge/bsp-release"
 }
 
 IMAGE_FSTYPES:append:swu = " ext4.gz"
