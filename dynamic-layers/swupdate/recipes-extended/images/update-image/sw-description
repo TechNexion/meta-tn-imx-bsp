@@ -1,6 +1,6 @@
 software =
 {
-	version = "@@DISTRO_VERSION@@";
+	version = $swu_rootfs_version(@@SWU_TARGET_IMAGE@@-@@MACHINE@@.rootfs.ext4.gz);
 	hardware-compatibility: [ "1.0"];
 	@@MACHINE@@: {
 		files: (
