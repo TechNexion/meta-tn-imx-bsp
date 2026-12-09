@@ -29,7 +29,6 @@ import os
 import shutil
 import sys
 
-from oe.path import copyhardlinktree
 from wic import WicError
 from wic.pluginbase import SourcePlugin
 from wic.misc import exec_cmd, exec_native_cmd, get_bitbake_var
