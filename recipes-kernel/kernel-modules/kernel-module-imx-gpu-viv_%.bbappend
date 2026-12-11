@@ -5,5 +5,5 @@
 
 LOCALVERSION = "${@'-%s' % '-'.join(d.getVar('SRCBRANCH', True).split('_')[2:]).lower()}"
 LINUX_IMX_SRC = "git://github.com/TechNexion/linux-tn-imx.git;protocol=https;branch=${SRCBRANCH}"
-SRCBRANCH = "tn-imx_6.18.37_2.1.0-next"
-SRCREV = "3aa0bb46809d994656c787d0f9afce7f6bb5a957"
+SRCBRANCH = "tn-imx_6.18.54_2.2.0-next"
+SRCREV = "a9274908f8f727ad018084b833383593e213ccd0"
