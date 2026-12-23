@@ -1,16 +1,15 @@
-yocto-6.0 Wrynose 2026Q4 TechNexion BSP Release Notes
+yocto-6.0 Wrynose 2027Q1 TechNexion BSP Release Notes
 
 ======================================
 Please refer to 'TechNexion developer portal' for detailed support list and demo images:
-https://developer.technexion.com/docs/embedded-software/linux/yocto/release-notes/release-notes-yp60-2026q4
-Release Name: tn-wrynose_6.18.37-2.1.0
-Release Revision: 20261012
+https://developer.technexion.com/docs/embedded-software/linux/yocto/release-notes/release-notes-yp60-2027q1
+Release Name: tn-wrynose_6.18.54-2.2.0
+Release Revision: 20261223
 
 Supported TechNexion products:
 ARM64:
 EDM-IMX95 (LPDDR5 4/8/16 GB) with EVM
-EDM-IMX95-R (LPDDR4 2/4 GB) with EVM
-EDGE-AI-IMX95 (LPDDR5 4/8/16 GB)
+EDM-IMX95-R (LPDDR4X 2/4 GB) with EVM
 EDM-IMX93 (DRAM 2 GB) with WB
 EDM-IMX91 (DRAM 1 GB) with WB
 EDM-G-IMX8MP (DRAM 1/2/4/6/8 GB) with WB/WIZARD
@@ -21,6 +20,8 @@ PICO-IMX8MM (DRAM 1/2/4 GB) with PI-8M/WIZARD
 AXON-IMX93 (DRAM 2 GB) with WB
 AXON-IMX91 (DRAM 2 GB) with WB
 AXON-IMX8MP (DRAM 2/4/8 GB) with WIZARD
+EDGE-AI-IMX95 (LPDDR5 4/8/16 GB)
+EDGE-AI-IMX95-R (LPDDR4X 2/4 GB)
 
 ARM32:
 PICO-IMX7D (DRAM 512MB/1GB/2GB) with PI-GL
@@ -30,16 +31,18 @@ EDM-IMX6 (DRAM Solo:512MB DL:1GB Quad:2GB) with Fairy
 TC-0700/1010 (DRAM Solo:512MB DL:1GB Quad:2GB)
 TEP1-IMX7 (DRAM 512MB/1GB)
 
-Support list table:
-https://developer.technexion.com/docs/embedded-software/linux/yocto/release-notes/release-notes-yp60-2026q4
-
 New feature:
+1. Full support for TEVS/TEVM camera series across all ARM64 platforms (excluding i.MX91).
+2. Support for VLS-GM2 on select platforms.
+3. Full SWUpdate support across all ARM64 platforms.
+4. 10GbE network support.
 
 Known issue:
 
 BSP version:
-Tag name on github: tn-wrynose_6.18.37-2.1.0_20261012
-imx-oei: 848d29f33cac9c8eadc183630bb433bfa3362767
-u-boot-tn-imx: 849aa387f9d5e690e497c8785a8d177244bcf320
-linux-tn-imx: 3aa0bb46809d994656c787d0f9afce7f6bb5a957
-meta-tn-imx-bsp: 0d18cab60ed18e80d24737501c214b79d8cc9e14
+Tag name on github: tn-wrynose_6.18.54-2.2.0_20261223
+imx-oei: 7eb3ba6a27906f5863d0fef02aa079d6e14ce4ee
+imx-sm: 950b0c224aa85e6f615539fd0c91694d1cdf4803
+u-boot-tn-imx: 154ed9e2baca4aee8f3626d4edb7fbd3ef618674
+linux-tn-imx: 36011017b4ac8983c62a16952b172ad0c42069dd
+meta-tn-imx-bsp: 22cc702da367d3642254d7980563832fee05eb6f
